@@ -114,7 +114,7 @@ extension WhisperState {
 
         pausedSegments = []
 
-        SoundManager.shared.playEscSound()
+        SoundManager.shared.playCancelSound()
         try? await Task.sleep(nanoseconds: 150_000_000)
 
         shouldCancelRecording = true

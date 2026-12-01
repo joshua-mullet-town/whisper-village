@@ -4,6 +4,15 @@
 
 ---
 
+## [2026-12-01 12:25 EST] Cancel sound comes from Homestead's sound picker (v1.9.43)
+
+- Cancel and a new presenter card both played Glass. Josh picks the cancel sound at Homestead `/sounds`.
+- `SoundManager.playCancelSound()` (used only by `cancelRecording`): plays `~/.homestead/sounds/cancel.wav` if present, silent if `choice.json` cancel is "none", else the old `cancelSoundOption`. Read on every cancel, so a new pick needs no rebuild.
+- Error notifications still use `playEscSound()` so errors are never silenced by the pick.
+- Installed locally (Release, re-signed "Whisper Village Signing"), no GitHub release/appcast.
+
+---
+
 ## [2026-11-30 21:35 EST] One "sent" sound for every Homestead send (v1.9.42)
 
 - Desktop presenter card/steward sends go through `/claim` → `postToPresenter`, which ignored Homestead's answer and played nothing. That was the silence.

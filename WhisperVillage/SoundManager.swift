@@ -227,6 +227,32 @@ class SoundManager: ObservableObject {
         playOption(cancelSoundOption, eventType: "CANCEL")
     }
 
+    // Homestead sound picker (Josh 2026-12-01): cancel and a new presenter card both played Glass.
+    // He picks the cancel sound at Homestead's /sounds page, which copies it to
+    // ~/.homestead/sounds/cancel.wav. Read on EVERY cancel, so changing his pick needs no rebuild.
+    //   file exists -> play it;  choice.json cancel == "none" -> silent;  else -> the old setting.
+    // Only the user's own cancel uses this; error notifications keep playEscSound().
+    private var homesteadCancelPlayer: AVAudioPlayer?
+
+    func playCancelSound() {
+        guard isSoundFeedbackEnabled else { return }
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".homestead/sounds")
+        let file = dir.appendingPathComponent("cancel.wav")
+        if FileManager.default.fileExists(atPath: file.path), let player = try? AVAudioPlayer(contentsOf: file) {
+            soundLogger.info("🎵 CANCEL: Homestead pick \(file.path)")
+            homesteadCancelPlayer = player
+            DispatchQueue.global(qos: .userInteractive).async { player.volume = 1.0; player.play() }
+            return
+        }
+        if let data = try? Data(contentsOf: dir.appendingPathComponent("choice.json")),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           json["cancel"] as? String == "none" {
+            soundLogger.info("🔇 CANCEL: Homestead pick is none")
+            return
+        }
+        playEscSound()
+    }
+
     func playSendSound() {
         soundLogger.info("📤 playSendSound() called, enabled=\(self.isSoundFeedbackEnabled)")
         guard isSoundFeedbackEnabled else { return }

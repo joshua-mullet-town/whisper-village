@@ -4,6 +4,17 @@
 
 ---
 
+## [2026-11-30 21:35 EST] One "sent" sound for every Homestead send (v1.9.42)
+
+- Desktop presenter card/steward sends go through `/claim` → `postToPresenter`, which ignored Homestead's answer and played nothing. That was the silence.
+- Now `postToPresenter` returns (delivered, detail): 2xx + `success:true` = delivered → `playSendSound()` (same sound as the notch house button). Anything else → `.error` notification (esc sound + toast, words on clipboard).
+- Homestead's respond route answers synchronously for voice claims (`_voice_<sendId>_<k|r>_<target>`): card = respondToItem, steward = waits for the walkie enqueue. A voice claim to a vanished card answers 200 `success:false` AND raises a "didn't arrive" card in Josh's deck — force failures with a plain bad id (404) instead.
+- `POST /debug-seed-last {text}` exists in DEBUG (Dev app) only: seeds the last transcript so /claim can be tested with no mic. Release 404s it.
+- Hey-Alfred room device keeps its own got-it/didnt-catch cues (different path, /api/queue) — untouched on purpose.
+- Installed locally to /Applications (Release, re-signed "Whisper Village Signing").
+
+---
+
 ## [2026-11-26 09:20 EST] Send to Homestead button in the notch (v1.9.39–1.9.41)
 
 - House button in the notch while recording/paused: stops, transcribes (keeps paused segments), delivers to `holler-homestead`.

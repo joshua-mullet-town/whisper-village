@@ -76,6 +76,20 @@ class PresenterClaimServer {
                 return
             }
 
+            #if DEBUG
+            // DEBUG builds only (the Dev app): set the "last transcription" a
+            // /claim falls back to, so the send path can be tested with a fake
+            // transcript instead of a live microphone. Never in Release.
+            if request.hasPrefix("POST /debug-seed-last") {
+                let bodyString = request.range(of: "\r\n\r\n").map { String(request[$0.upperBound...]) } ?? ""
+                let json = (try? JSONSerialization.jsonObject(with: Data(bodyString.utf8))) as? [String: Any]
+                let text = json?["text"] as? String ?? ""
+                DispatchQueue.main.async { LastTranscriptionService.shared.store(text) }
+                self.sendResponse(connection: connection, status: 200, body: "{\"seeded\":true}")
+                return
+            }
+            #endif
+
             if request.hasPrefix("POST /claim") {
                 // Extract JSON body from HTTP request
                 if let bodyStart = request.range(of: "\r\n\r\n") {
@@ -658,7 +672,20 @@ class PresenterClaimServer {
 
         // POST to presenter respond endpoint
         logger.notice("Sending response for card \(cardId): \(text.prefix(50))...")
-        await postToPresenter(cardId: cardId, text: text)
+        let (ok, detail) = await postToPresenter(cardId: cardId, text: text)
+        DictationAuditLog.shared.log(ok ? "CLAIM_SEND_OK" : "CLAIM_SEND_FAILED",
+                                     ["cardId": cardId, "detail": detail, "chars": text.count])
+        if ok {
+            // Josh 2026-11-30: the same "sent" sound as the notch house button, for
+            // every send — cards, stewards, anything the presenter aims a claim at.
+            // Played only once Homestead says the words landed, never on the tap.
+            SoundManager.shared.playSendSound()
+        } else {
+            // .error plays the error sound and shows the toast.
+            NotificationManager.shared.showNotification(
+                title: "✗ Didn't send (\(detail)). Your words are on the clipboard — Cmd+V to resend.",
+                type: .error, duration: 8.0)
+        }
     }
 
     /// Stop the live recording, transcribe what was captured, and close the
@@ -799,12 +826,17 @@ class PresenterClaimServer {
         }
     }
 
-    private func postToPresenter(cardId: String, text: String) async {
-        guard let url = URL(string: "http://localhost:3005/api/presenter/respond") else { return }
+    /// POST a claim's words to /api/presenter/respond. Returns (delivered, detail).
+    /// Homestead answers synchronously: 2xx with success:true only once the words
+    /// reached the card or were enqueued for the steward; success:false, 4xx or
+    /// 5xx when they did not (the presenter raises its own failure card then).
+    private func postToPresenter(cardId: String, text: String) async -> (Bool, String) {
+        guard let url = URL(string: "http://localhost:3005/api/presenter/respond") else { return (false, "bad url") }
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 15
 
         let payload: [String: Any] = [
             "id": cardId,
@@ -814,12 +846,18 @@ class PresenterClaimServer {
 
         do {
             request.httpBody = try JSONSerialization.data(withJSONObject: payload)
-            let (_, response) = try await URLSession.shared.data(for: request)
-            if let httpResponse = response as? HTTPURLResponse {
-                logger.notice("Presenter respond: HTTP \(httpResponse.statusCode)")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            logger.notice("Presenter respond: HTTP \(code) success=\(String(describing: json?["success"] ?? "nil"))")
+            if (200..<300).contains(code), json?["success"] as? Bool == true {
+                return (true, String(describing: json?["routed"] ?? "card"))
             }
+            if (200..<300).contains(code) { return (false, "Homestead couldn't deliver it") }
+            return (false, "Homestead answered \(code)")
         } catch {
             logger.error("Failed to POST to presenter: \(error.localizedDescription)")
+            return (false, "Homestead not answering")
         }
     }
 

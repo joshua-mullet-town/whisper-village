@@ -172,6 +172,13 @@ struct ShortcutsSection: View {
                 shortcut: .sendIt,
                 icon: "paperplane.fill"
             )
+
+            ShortcutRow(
+                name: "Send to Phone",
+                description: "Sends whatever you copied to your phone",
+                shortcut: .sendToPhone,
+                icon: "iphone.and.arrow.forward"
+            )
         }
     }
 }

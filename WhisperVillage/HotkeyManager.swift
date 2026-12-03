@@ -11,6 +11,7 @@ extension KeyboardShortcuts.Name {
     static let formatWithLLM = Self("formatWithLLM")
     static let commandMode = Self("commandMode")
     static let sendIt = Self("sendIt")
+    static let sendToPhone = Self("sendToPhone", default: .init(.p, modifiers: [.control, .option]))
 }
 
 @MainActor
@@ -178,6 +179,11 @@ class HotkeyManager: ObservableObject {
             Task { @MainActor in
                 // Retry removed — no history to retry from
             }
+        }
+
+        // Send to phone: whatever is on the clipboard goes to Josh's phone (SendToPhone.swift)
+        KeyboardShortcuts.onKeyUp(for: .sendToPhone) {
+            Task { @MainActor in SendToPhone.shared.sendClipboard() }
         }
 
         // Send It hotkey - triggers paste + Enter (independent of main hotkey)

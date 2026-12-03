@@ -37,6 +37,10 @@ struct MenuBarView: View {
                 LastTranscriptionService.shared.pasteLastTranscription()
             }
 
+            Button("Send Clipboard to Phone") {
+                SendToPhone.shared.sendClipboard()
+            }
+
             Divider()
 
             Button("Quit Whisper Village") {

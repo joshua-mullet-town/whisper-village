@@ -175,7 +175,7 @@ struct ShortcutsSection: View {
 
             ShortcutRow(
                 name: "Send to Phone",
-                description: "Sends whatever you copied to your phone",
+                description: "Sends what you have selected to your phone",
                 shortcut: .sendToPhone,
                 icon: "iphone.and.arrow.forward"
             )

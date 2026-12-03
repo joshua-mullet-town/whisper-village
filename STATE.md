@@ -4,6 +4,14 @@
 
 ---
 
+## [2026-12-03 13:52 EST] Send to phone sends the SELECTION, not the clipboard (v1.9.46)
+
+- Josh pressed ⌃⌥P with a link selected and got his last dictation (WV's paste leaves it on the clipboard).
+- Hotkey now presses ⌘C for him (Command-only flags, so the held ⌃⌥ don't leak), takes what it copied, restores his clipboard exactly. Nothing selected → nothing sent + "Nothing selected" toast. Menu item still sends the clipboard.
+- Verified live: TextEdit link selected, clipboard = sentinel → link sent, sentinel back on clipboard.
+
+---
+
 ## [2026-12-03 12:50 EST] Send to phone: ⌃⌥P sends the clipboard to Josh's phone (v1.9.45)
 
 - Copy anything in any app, press ⌃⌥P (rebindable in Settings → Shortcuts, "Send to Phone"), or menu bar → "Send Clipboard to Phone".

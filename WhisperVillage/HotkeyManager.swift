@@ -181,9 +181,9 @@ class HotkeyManager: ObservableObject {
             }
         }
 
-        // Send to phone: whatever is on the clipboard goes to Josh's phone (SendToPhone.swift)
+        // Send to phone: whatever is selected (else the clipboard) goes to Josh's phone (SendToPhone.swift)
         KeyboardShortcuts.onKeyUp(for: .sendToPhone) {
-            Task { @MainActor in SendToPhone.shared.sendClipboard() }
+            Task { @MainActor in SendToPhone.shared.sendSelection() }
         }
 
         // Send It hotkey - triggers paste + Enter (independent of main hotkey)

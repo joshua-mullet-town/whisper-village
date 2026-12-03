@@ -4,6 +4,16 @@
 
 ---
 
+## [2026-12-03 12:50 EST] Send to phone: ⌃⌥P sends the clipboard to Josh's phone (v1.9.45)
+
+- Copy anything in any app, press ⌃⌥P (rebindable in Settings → Shortcuts, "Send to Phone"), or menu bar → "Send Clipboard to Phone".
+- `Services/SendToPhone.swift` POSTs `{text, from}` to Homestead `http://127.0.0.1:3005/api/send-to-phone`; success = `playSendSound()` + a short peek toast, failure = error notification.
+- Homestead pushes only the item id to the phone; the phone fetches the words over the tailnet and shows "From your Mac" with Open / Copy / Text it. List of everything sent: `/from-mac`.
+- Text and links only so far (a copied Finder file sends its path).
+- Installed locally (Release, re-signed "Whisper Village Signing"), no GitHub release/appcast.
+
+---
+
 ## [2026-12-02 19:20 EST] Every sound follows Homestead's Settings → Sounds (v1.9.44)
 
 - Josh controls every WV sound in the presenter: Settings → Sounds (on/off, which sound, volume). Source of truth: Homestead `GET http://127.0.0.1:3005/api/sound-settings` (lib/sound-settings.js there).

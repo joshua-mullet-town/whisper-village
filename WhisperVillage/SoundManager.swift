@@ -93,6 +93,71 @@ enum SoundOption: String, CaseIterable, Identifiable {
     }
 }
 
+
+/// Settings → Sounds in Homestead's presenter (Josh 2026-12-02) is the ONE place every sound is
+/// controlled. This reads it from Homestead over localhost and keeps a copy refreshed every 10s
+/// (and after every play), so a change there reaches the next sound with no rebuild.
+/// Homestead unreachable for 2+ minutes -> nil -> this app's own sounds, so it never goes silent
+/// on its own; it is only silent when Josh turned that sound off.
+final class HomesteadSoundSettings {
+    static let shared = HomesteadSoundSettings()
+
+    struct Entry {
+        let on: Bool
+        let custom: Bool      // true = play `file`; false = this app's own sound for the event
+        let file: String?
+        let volume: Float
+    }
+
+    private let url = URL(string: "http://127.0.0.1:3005/api/sound-settings")!
+    private let lock = NSLock()
+    private var entries: [String: Entry] = [:]
+    private var fetchedAt: Date = .distantPast
+    private var timer: Timer?
+    private var inFlight = false
+
+    private init() {
+        refresh()
+        DispatchQueue.main.async {
+            self.timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in self?.refresh() }
+        }
+    }
+
+    func entry(_ id: String) -> Entry? {
+        lock.lock(); defer { lock.unlock() }
+        guard Date().timeIntervalSince(fetchedAt) < 120 else { return nil }
+        return entries[id]
+    }
+
+    func refresh() {
+        lock.lock()
+        if inFlight { lock.unlock(); return }
+        inFlight = true
+        lock.unlock()
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 2
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with: req) { [weak self] data, resp, _ in
+            guard let self = self else { return }
+            defer { self.lock.lock(); self.inFlight = false; self.lock.unlock() }
+            guard let data = data, (resp as? HTTPURLResponse)?.statusCode == 200,
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let events = json["events"] as? [[String: Any]] else { return }
+            var next: [String: Entry] = [:]
+            for e in events {
+                guard let id = e["id"] as? String, (e["locked"] as? Bool) != true else { continue }
+                next[id] = Entry(
+                    on: (e["on"] as? Bool) ?? true,
+                    custom: (e["custom"] as? Bool) ?? false,
+                    file: e["file"] as? String,
+                    volume: Float((e["volume"] as? Double) ?? 0.5)
+                )
+            }
+            self.lock.lock(); self.entries = next; self.fetchedAt = Date(); self.lock.unlock()
+        }.resume()
+    }
+}
+
 class SoundManager: ObservableObject {
     static let shared = SoundManager()
 
@@ -209,53 +274,81 @@ class SoundManager: ObservableObject {
         }
     }
 
+    // MARK: Homestead-controlled playback
+
+    private var filePlayers: [AVAudioPlayer] = []
+
+    private func playFile(_ path: String, volume: Float, eventType: String) -> Bool {
+        guard FileManager.default.fileExists(atPath: path),
+              let player = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: path)) else {
+            soundLogger.error("❌ \(eventType): Homestead sound file missing \(path)")
+            return false
+        }
+        soundLogger.info("🎵 \(eventType): Homestead pick \(path) vol \(volume)")
+        DispatchQueue.main.async {
+            self.filePlayers.removeAll { !$0.isPlaying }
+            self.filePlayers.append(player)
+            DispatchQueue.global(qos: .userInteractive).async { player.volume = volume; player.play() }
+        }
+        return true
+    }
+
+    /// Play one event the way Settings → Sounds says. Returns false when Homestead has no
+    /// answer, so the caller falls back to this app's own behaviour.
+    private func playViaHomestead(_ id: String, own: SoundOption, eventType: String) -> Bool {
+        let settings = HomesteadSoundSettings.shared
+        defer { settings.refresh() }
+        guard let e = settings.entry(id) else { return false }
+        if !e.on { soundLogger.info("🔇 \(eventType): off in Homestead Settings → Sounds"); return true }
+        if e.custom, let file = e.file, playFile(file, volume: e.volume, eventType: eventType) { return true }
+        playOption(own, volume: e.volume, eventType: eventType)
+        return true
+    }
+
     func playStartSound() {
         soundLogger.info("▶️ playStartSound() called, enabled=\(self.isSoundFeedbackEnabled)")
         guard isSoundFeedbackEnabled else { return }
+        if playViaHomestead("wv.start", own: startSoundOption, eventType: "START") { return }
         playOption(startSoundOption, eventType: "START")
     }
 
     func playStopSound() {
         soundLogger.info("⏹️ playStopSound() called, enabled=\(self.isSoundFeedbackEnabled)")
         guard isSoundFeedbackEnabled else { return }
+        if playViaHomestead("wv.stop", own: stopSoundOption, eventType: "STOP") { return }
         playOption(stopSoundOption, eventType: "STOP")
     }
 
+    /// Something went wrong (error/warning notifications). Josh can change or turn this off in
+    /// Settings → Sounds; if Homestead can't be reached it ALWAYS plays.
     func playEscSound() {
         soundLogger.info("⏏️ playEscSound() called, enabled=\(self.isSoundFeedbackEnabled)")
         guard isSoundFeedbackEnabled else { return }
+        if playViaHomestead("wv.error", own: cancelSoundOption, eventType: "ERROR") { return }
         playOption(cancelSoundOption, eventType: "CANCEL")
     }
 
-    // Homestead sound picker (Josh 2026-12-01): cancel and a new presenter card both played Glass.
-    // He picks the cancel sound at Homestead's /sounds page, which copies it to
-    // ~/.homestead/sounds/cancel.wav. Read on EVERY cancel, so changing his pick needs no rebuild.
-    //   file exists -> play it;  choice.json cancel == "none" -> silent;  else -> the old setting.
-    // Only the user's own cancel uses this; error notifications keep playEscSound().
-    private var homesteadCancelPlayer: AVAudioPlayer?
-
+    // The user's own cancel. Settings → Sounds first; then the 2026-12-01 picker's file
+    // (~/.homestead/sounds/cancel.wav, still kept in step by Homestead); then the old setting.
     func playCancelSound() {
         guard isSoundFeedbackEnabled else { return }
+        if playViaHomestead("wv.cancel", own: cancelSoundOption, eventType: "CANCEL") { return }
         let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".homestead/sounds")
         let file = dir.appendingPathComponent("cancel.wav")
-        if FileManager.default.fileExists(atPath: file.path), let player = try? AVAudioPlayer(contentsOf: file) {
-            soundLogger.info("🎵 CANCEL: Homestead pick \(file.path)")
-            homesteadCancelPlayer = player
-            DispatchQueue.global(qos: .userInteractive).async { player.volume = 1.0; player.play() }
-            return
-        }
+        if playFile(file.path, volume: 1.0, eventType: "CANCEL") { return }
         if let data = try? Data(contentsOf: dir.appendingPathComponent("choice.json")),
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            json["cancel"] as? String == "none" {
             soundLogger.info("🔇 CANCEL: Homestead pick is none")
             return
         }
-        playEscSound()
+        playOption(cancelSoundOption, eventType: "CANCEL")
     }
 
     func playSendSound() {
         soundLogger.info("📤 playSendSound() called, enabled=\(self.isSoundFeedbackEnabled)")
         guard isSoundFeedbackEnabled else { return }
+        if playViaHomestead("wv.send", own: sendSoundOption, eventType: "SEND") { return }
         playOption(sendSoundOption, eventType: "SEND")
     }
 

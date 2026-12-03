@@ -21,6 +21,9 @@ class PresenterClaimServer {
     func start(whisperState: WhisperState, modelContainer: ModelContainer? = nil) {
         self.whisperState = whisperState
         self.modelContainer = modelContainer
+        // Start reading Settings → Sounds from Homestead now, so the very first sound after launch
+        // already follows Josh's settings (the reader is otherwise created lazily on first play).
+        _ = HomesteadSoundSettings.shared
 
         do {
             let params = NWParameters.tcp
@@ -441,7 +444,18 @@ class PresenterClaimServer {
     /// one of the two. The files live with the device so they can be swapped
     /// without rebuilding this app; missing file = no sound, never an error.
     private func playRoomCue(_ name: String) {
-        let path = "\(Self.roomDeviceDir)/sounds/\(name).wav"
+        // Settings → Sounds in Homestead (2026-12-02): Josh can turn each cue off, swap it, or set
+        // its volume. No answer from Homestead -> the device's own file, as before.
+        let eventId = name == "got-it" ? "room.gotIt" : (name == "didnt-catch" ? "room.didntCatch" : "")
+        let settings = HomesteadSoundSettings.shared
+        defer { settings.refresh() }
+        var volume: Float = 1.0
+        var path = "\(Self.roomDeviceDir)/sounds/\(name).wav"
+        if let e = settings.entry(eventId) {
+            if !e.on { logger.notice("Room cue \(name): off in Settings → Sounds"); return }
+            volume = e.volume
+            if let f = e.file { path = f }
+        }
         guard FileManager.default.fileExists(atPath: path) else {
             logger.error("Room cue missing: \(path)")
             return
@@ -449,7 +463,7 @@ class PresenterClaimServer {
         logger.notice("Room cue: \(name)")
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/afplay")
-        p.arguments = [path]
+        p.arguments = ["-v", String(volume), path]
         try? p.run()
     }
 

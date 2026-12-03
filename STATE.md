@@ -4,6 +4,17 @@
 
 ---
 
+## [2026-12-02 19:20 EST] Every sound follows Homestead's Settings → Sounds (v1.9.44)
+
+- Josh controls every WV sound in the presenter: Settings → Sounds (on/off, which sound, volume). Source of truth: Homestead `GET http://127.0.0.1:3005/api/sound-settings` (lib/sound-settings.js there).
+- `HomesteadSoundSettings` (SoundManager.swift) caches it, refreshing every 10s and after every play; started at launch from `PresenterClaimServer.start` (it was lazy at first, so the first sound after launch ignored the settings).
+- Events: `wv.start`, `wv.stop`, `wv.cancel` (user cancel), `wv.send`, `wv.error` (error/warning notifications = playEscSound), `room.gotIt`/`room.didntCatch` (playRoomCue). `custom:false` = keep this app's own option at Josh's volume; `custom:true` = play `file`.
+- No answer from Homestead for 2+ min -> this app's own sounds, so errors never go silent unless Josh turned them off.
+- Proved without a mic: compiled the shipped SoundManager.swift into a harness; off -> "off in Homestead Settings", on -> plays the pick, restore -> Hero. Live app seen polling :3005. Origin gate test 21/21.
+- Installed locally (Release, re-signed "Whisper Village Signing"), no GitHub release/appcast.
+
+---
+
 ## [2026-12-01 12:25 EST] Cancel sound comes from Homestead's sound picker (v1.9.43)
 
 - Cancel and a new presenter card both played Glass. Josh picks the cancel sound at Homestead `/sounds`.

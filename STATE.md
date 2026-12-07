@@ -4,6 +4,14 @@
 
 ---
 
+## [2026-12-07 08:55 EST] What's playing pauses while Josh talks (v1.9.47)
+
+- Josh: watching YouTube, starts dictating, has to pause YouTube by hand and go back. Now a take pauses whatever the Mac's Now Playing says is playing (YouTube/video in the browser, Spotify, Music, podcasts) and resumes it after.
+- `Services/MediaPauseWhileRecording.swift`, fed from `recordingState` didSet. Pauses only if something is playing; resumes only what it paused, only if that app still runs and is still Now Playing. WV's own Pause counts as not talking (media comes back).
+- Pause, not system mute: a mute loses his place in the video and would swallow WV's stop chime. Revives the MediaRemoteAdapter package cut in the 2026-03 slim-down (still linked).
+- Verified live on macOS 26.6: installed 1.9.47, Spotify (volume 0) playing → POST :8179/start → paused → /cancel → playing again. Browser path: Chrome Now Playing pause/play paused and resumed an <audio> at the same spot.
+- Installed locally (Release, re-signed "Whisper Village Signing"), no GitHub release/appcast.
+
 ## [2026-12-03 13:52 EST] Send to phone sends the SELECTION, not the clipboard (v1.9.46)
 
 - Josh pressed ⌃⌥P with a link selected and got his last dictation (WV's paste leaves it on the clipboard).

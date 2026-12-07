@@ -52,6 +52,8 @@ class WhisperState: NSObject, ObservableObject {
             // or stopped. Kept trivial on purpose — this runs on the main actor,
             // so anything slow here would stall the app.
             RecordingStateWatch.shared.fire(recordingState)
+            // Pause whatever's playing on the Mac while he talks, resume after (cheap hand-off).
+            MediaPauseWhileRecording.shared.stateChanged(recordingState)
         }
     }
     @Published var isModelLoaded = false

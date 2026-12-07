@@ -4,6 +4,17 @@
 
 ---
 
+## [2026-12-07 09:20 EST] Recording mutes the Mac; recorded media also pauses (v1.9.48)
+
+- Josh on v1.9.47 (pause-only): he asked for MUTE; a live game stream should just be muted, YouTube pausing is nice. "How do you know when to pause versus just mute?"
+- Rule: Now Playing item playing AND has a length (durationMicros > 0) → pause + resume after. No length = live → not paused. Every take ALSO mutes the Mac's output (CoreAudio default-device mute, AppleScript fallback), 0.6s after start so the start chime plays; only unmutes what it muted.
+- WV chimes stay audible: SoundManager stop/cancel/esc/send call `liftMuteNow()` first; a chime mid-take re-mutes 1.2s later if still recording (a mid-take error toast had been leaving the rest of the take unmuted).
+- Crash-safe: flag saved before muting; launch undoes it. Verified with kill -9 mid-take → relaunch → unmuted.
+- Verified live: Spotify (vol 0) playing → take → paused + Mac muted → cancel → playing + unmuted. 3 takes sampled: muted ~1s in, stays muted, unmuted after.
+- NOT directly verified: that a real live stream reports no length (couldn't get one playing in the test browser). If a live stream gets paused instead, that's the place to look.
+- Test-takes via POST :8179/start deliver to `deliverTo` when maxMs hits: one 9s test take delivered room speech to the testing session. Use a long maxMs and /cancel.
+- Installed locally (Release, re-signed "Whisper Village Signing"), no GitHub release/appcast.
+
 ## [2026-12-07 08:55 EST] What's playing pauses while Josh talks (v1.9.47)
 
 - Josh: watching YouTube, starts dictating, has to pause YouTube by hand and go back. Now a take pauses whatever the Mac's Now Playing says is playing (YouTube/video in the browser, Spotify, Music, podcasts) and resumes it after.

@@ -313,6 +313,8 @@ class SoundManager: ObservableObject {
     }
 
     func playStopSound() {
+        // The Mac may be muted for the take; unmute first so this chime is heard.
+        MediaPauseWhileRecording.shared.liftMuteNow()
         soundLogger.info("⏹️ playStopSound() called, enabled=\(self.isSoundFeedbackEnabled)")
         guard isSoundFeedbackEnabled else { return }
         if playViaHomestead("wv.stop", own: stopSoundOption, eventType: "STOP") { return }
@@ -322,6 +324,8 @@ class SoundManager: ObservableObject {
     /// Something went wrong (error/warning notifications). Josh can change or turn this off in
     /// Settings → Sounds; if Homestead can't be reached it ALWAYS plays.
     func playEscSound() {
+        // The Mac may be muted for the take; unmute first so this chime is heard.
+        MediaPauseWhileRecording.shared.liftMuteNow()
         soundLogger.info("⏏️ playEscSound() called, enabled=\(self.isSoundFeedbackEnabled)")
         guard isSoundFeedbackEnabled else { return }
         if playViaHomestead("wv.error", own: cancelSoundOption, eventType: "ERROR") { return }
@@ -331,6 +335,8 @@ class SoundManager: ObservableObject {
     // The user's own cancel. Settings → Sounds first; then the 2026-12-01 picker's file
     // (~/.homestead/sounds/cancel.wav, still kept in step by Homestead); then the old setting.
     func playCancelSound() {
+        // The Mac may be muted for the take; unmute first so this chime is heard.
+        MediaPauseWhileRecording.shared.liftMuteNow()
         guard isSoundFeedbackEnabled else { return }
         if playViaHomestead("wv.cancel", own: cancelSoundOption, eventType: "CANCEL") { return }
         let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".homestead/sounds")
@@ -346,6 +352,8 @@ class SoundManager: ObservableObject {
     }
 
     func playSendSound() {
+        // The Mac may be muted for the take; unmute first so this chime is heard.
+        MediaPauseWhileRecording.shared.liftMuteNow()
         soundLogger.info("📤 playSendSound() called, enabled=\(self.isSoundFeedbackEnabled)")
         guard isSoundFeedbackEnabled else { return }
         if playViaHomestead("wv.send", own: sendSoundOption, eventType: "SEND") { return }

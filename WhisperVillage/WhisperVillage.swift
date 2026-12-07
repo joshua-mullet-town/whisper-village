@@ -39,6 +39,9 @@ struct WhisperVillageApp: App {
         // Start presenter claim server (port 8179)
         PresenterClaimServer.shared.start(whisperState: whisperState, modelContainer: container)
 
+        // Watch what's playing, so a take can pause it (and resume it after).
+        MediaPauseWhileRecording.shared.start()
+
         Task {
             await whisperState.resetOnLaunch()
         }

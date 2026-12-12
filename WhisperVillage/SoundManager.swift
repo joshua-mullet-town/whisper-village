@@ -129,6 +129,18 @@ final class HomesteadSoundSettings {
         return entries[id]
     }
 
+    /// Tell Homestead this sound really played (Josh 2026-12-12: count every sound so the most-heard
+    /// ones get worked on first; Homestead lib/sound-plays.js). Fire-and-forget.
+    static func reportPlayed(_ id: String) {
+        guard !id.isEmpty, let u = URL(string: "http://127.0.0.1:3005/api/sound-settings") else { return }
+        var req = URLRequest(url: u)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 3
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["action": "played", "event": id, "from": "whisper-village"])
+        URLSession.shared.dataTask(with: req) { _, _, _ in }.resume()
+    }
+
     func refresh() {
         lock.lock()
         if inFlight { lock.unlock(); return }
@@ -300,8 +312,11 @@ class SoundManager: ObservableObject {
         defer { settings.refresh() }
         guard let e = settings.entry(id) else { return false }
         if !e.on { soundLogger.info("🔇 \(eventType): off in Homestead Settings → Sounds"); return true }
-        if e.custom, let file = e.file, playFile(file, volume: e.volume, eventType: eventType) { return true }
+        if e.custom, let file = e.file, playFile(file, volume: e.volume, eventType: eventType) {
+            HomesteadSoundSettings.reportPlayed(id); return true
+        }
         playOption(own, volume: e.volume, eventType: eventType)
+        if own != .none { HomesteadSoundSettings.reportPlayed(id) }
         return true
     }
 

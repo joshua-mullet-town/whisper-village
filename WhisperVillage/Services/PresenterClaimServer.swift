@@ -464,7 +464,7 @@ class PresenterClaimServer {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/afplay")
         p.arguments = ["-v", String(volume), path]
-        try? p.run()
+        if (try? p.run()) != nil { HomesteadSoundSettings.reportPlayed(eventId) }
     }
 
     private func handlePeek(connection: NWConnection) {

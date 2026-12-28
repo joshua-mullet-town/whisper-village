@@ -1,13 +1,13 @@
 #!/bin/bash
 
 # Test the two-stage formatting prompt with OpenAI GPT-5 Mini
-# Usage: ./test-llm-prompt.sh <your-openai-api-key>
+# Usage: OPENAI_API_KEY must be set in the environment. Never pass the key as an argument:
+# every user on the Mac can read those.
 
-API_KEY="${1:-$OPENAI_API_KEY}"
+API_KEY="${OPENAI_API_KEY:-}"
 
 if [ -z "$API_KEY" ]; then
-    echo "Usage: ./test-llm-prompt.sh <your-openai-api-key>"
-    echo "Or set OPENAI_API_KEY environment variable"
+    echo "Set the OPENAI_API_KEY environment variable first"
     exit 1
 fi
 
@@ -40,9 +40,8 @@ $instruction
 
 Return ONLY the formatted message. No explanations or commentary."
 
-    local response=$(curl -s https://api.openai.com/v1/chat/completions \
+    local response=$(printf 'header = "Authorization: Bearer %s"\n' "$API_KEY" | curl -s -K - https://api.openai.com/v1/chat/completions \
         -H "Content-Type: application/json" \
-        -H "Authorization: Bearer $API_KEY" \
         -d "{
             \"model\": \"gpt-4o-mini\",
             \"messages\": [{\"role\": \"user\", \"content\": $(echo "$prompt" | jq -Rs .)}],

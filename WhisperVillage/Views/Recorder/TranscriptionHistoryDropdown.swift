@@ -1,9 +1,44 @@
 import SwiftUI
 import SwiftData
 
+/// Loads only the newest `limit` texts. The history is never trimmed, so a view that queried all of
+/// it would re-read thousands of rows after every dictation.
+struct NewestTranscriptions<Content: View>: View {
+    @Query private var transcriptions: [Transcription]
+    private let content: ([Transcription]) -> Content
+
+    init(limit: Int, @ViewBuilder content: @escaping ([Transcription]) -> Content) {
+        var descriptor = FetchDescriptor<Transcription>(
+            sortBy: [SortDescriptor(\Transcription.timestamp, order: .reverse)])
+        descriptor.fetchLimit = limit
+        _transcriptions = Query(descriptor)
+        self.content = content
+    }
+
+    var body: some View { content(transcriptions) }
+}
+
+/// How many texts a history list shows at first, and how many more each "Show more" adds.
+let historyPageSize = 100
+
+struct ShowMoreHistoryButton: View {
+    @Binding var limit: Int
+    let shown: Int
+
+    var body: some View {
+        // Fewer rows than asked for means the oldest text is already on screen.
+        if shown >= limit {
+            Button("Show more") { limit += historyPageSize }
+                .buttonStyle(.link)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+        }
+    }
+}
+
 /// Dropdown history panel shown from the notch bar
 struct TranscriptionHistoryDropdown: View {
-    @Query(sort: \Transcription.timestamp, order: .reverse) private var transcriptions: [Transcription]
+    @State private var limit = historyPageSize
     @State private var expandedId: UUID?
 
     private var cumulativeWords: Int {
@@ -36,32 +71,35 @@ struct TranscriptionHistoryDropdown: View {
 
             Divider()
 
-            if transcriptions.isEmpty {
-                Text("No transcriptions yet")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 20)
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(transcriptions) { transcription in
-                            TranscriptionHistoryRow(
-                                transcription: transcription,
-                                isExpanded: expandedId == transcription.id
-                            )
-                            .onTapGesture {
-                                withAnimation(.easeInOut(duration: 0.15)) {
-                                    expandedId = expandedId == transcription.id ? nil : transcription.id
+            NewestTranscriptions(limit: limit) { transcriptions in
+                if transcriptions.isEmpty {
+                    Text("No transcriptions yet")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 20)
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(transcriptions) { transcription in
+                                TranscriptionHistoryRow(
+                                    transcription: transcription,
+                                    isExpanded: expandedId == transcription.id
+                                )
+                                .onTapGesture {
+                                    withAnimation(.easeInOut(duration: 0.15)) {
+                                        expandedId = expandedId == transcription.id ? nil : transcription.id
+                                    }
                                 }
-                            }
 
-                            Divider()
-                                .padding(.leading, 12)
+                                Divider()
+                                    .padding(.leading, 12)
+                            }
+                            ShowMoreHistoryButton(limit: $limit, shown: transcriptions.count)
                         }
                     }
+                    .frame(maxHeight: 400)
                 }
-                .frame(maxHeight: 400)
             }
         }
         .frame(width: 360)

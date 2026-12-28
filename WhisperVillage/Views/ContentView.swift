@@ -190,7 +190,9 @@ struct HotkeySection: View {
 // MARK: - History
 
 struct HistorySection: View {
-    @Query(sort: \Transcription.timestamp, order: .reverse) private var transcriptions: [Transcription]
+    @Environment(\.modelContext) private var modelContext
+    @State private var limit = historyPageSize
+    @State private var total = 0
     @State private var expandedId: UUID?
 
     var body: some View {
@@ -199,61 +201,70 @@ struct HistorySection: View {
                 Label("History", systemImage: "clock.arrow.circlepath")
                     .font(.headline)
                 Spacer()
-                Text("\(transcriptions.count) transcriptions")
+                Text("\(total) transcriptions")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
 
-            if transcriptions.isEmpty {
-                Text("No transcriptions yet. Press \(Image(systemName: "command")) Right Command to record.")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
-            } else {
-                LazyVStack(spacing: 0) {
-                    ForEach(transcriptions.prefix(100)) { t in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(formatDate(t.timestamp))
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                                Spacer()
-                                if let model = t.transcriptionModelName {
-                                    Text(model)
-                                        .font(.caption2)
-                                        .foregroundColor(.secondary)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Color.secondary.opacity(0.1))
-                                        .cornerRadius(4)
-                                }
-                                Button {
-                                    NSPasteboard.general.clearContents()
-                                    NSPasteboard.general.setString(t.text, forType: .string)
-                                } label: {
-                                    Image(systemName: "doc.on.doc")
-                                        .font(.system(size: 11))
-                                }
-                                .buttonStyle(PlainButtonStyle())
-                                .help("Copy")
-                            }
-
-                            Text(t.text)
-                                .font(.system(size: 13))
-                                .lineLimit(expandedId == t.id ? nil : 2)
-                                .onTapGesture {
-                                    withAnimation(.easeInOut(duration: 0.15)) {
-                                        expandedId = expandedId == t.id ? nil : t.id
+            NewestTranscriptions(limit: limit) { transcriptions in
+                Group {
+                    if transcriptions.isEmpty {
+                        Text("No transcriptions yet. Press \(Image(systemName: "command")) Right Command to record.")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 24)
+                    } else {
+                        LazyVStack(spacing: 0) {
+                            ForEach(transcriptions) { t in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        Text(formatDate(t.timestamp))
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                        Spacer()
+                                        if let model = t.transcriptionModelName {
+                                            Text(model)
+                                                .font(.caption2)
+                                                .foregroundColor(.secondary)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(Color.secondary.opacity(0.1))
+                                                .cornerRadius(4)
+                                        }
+                                        Button {
+                                            NSPasteboard.general.clearContents()
+                                            NSPasteboard.general.setString(t.text, forType: .string)
+                                        } label: {
+                                            Image(systemName: "doc.on.doc")
+                                                .font(.system(size: 11))
+                                        }
+                                        .buttonStyle(PlainButtonStyle())
+                                        .help("Copy")
                                     }
-                                }
-                        }
-                        .padding(.vertical, 8)
-                        .padding(.horizontal, 12)
-                        .background(expandedId == t.id ? Color.primary.opacity(0.03) : Color.clear)
 
-                        Divider().padding(.leading, 12)
+                                    Text(t.text)
+                                        .font(.system(size: 13))
+                                        .lineLimit(expandedId == t.id ? nil : 2)
+                                        .onTapGesture {
+                                            withAnimation(.easeInOut(duration: 0.15)) {
+                                                expandedId = expandedId == t.id ? nil : t.id
+                                            }
+                                        }
+                                }
+                                .padding(.vertical, 8)
+                                .padding(.horizontal, 12)
+                                .background(expandedId == t.id ? Color.primary.opacity(0.03) : Color.clear)
+
+                                Divider().padding(.leading, 12)
+                            }
+                            ShowMoreHistoryButton(limit: $limit, shown: transcriptions.count)
+                        }
                     }
+                }
+                // Counts rows in the database without loading them.
+                .onChange(of: transcriptions.first?.id, initial: true) {
+                    total = (try? modelContext.fetchCount(FetchDescriptor<Transcription>())) ?? transcriptions.count
                 }
             }
         }

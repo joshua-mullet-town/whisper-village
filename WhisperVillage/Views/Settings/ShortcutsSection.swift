@@ -75,6 +75,7 @@ struct ShortcutsSection: View {
     private var contentView: some View {
         VStack(alignment: .leading, spacing: 20) {
             mainHotkeySection
+            HaloKeySection()
             Divider()
             quickActionsSection
         }

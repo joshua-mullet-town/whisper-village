@@ -54,6 +54,7 @@ class WhisperState: NSObject, ObservableObject {
             RecordingStateWatch.shared.fire(recordingState)
             // Pause whatever's playing on the Mac while he talks, resume after (cheap hand-off).
             MediaPauseWhileRecording.shared.stateChanged(recordingState)
+            if (oldValue == .recording) != (recordingState == .recording) { let on = recordingState == .recording; Task { @MainActor in HaloWindow.shared.dictating(on) } }
         }
     }
     @Published var isModelLoaded = false

@@ -117,6 +117,11 @@ class PresenterClaimServer {
             } else if request.hasPrefix("POST /start") || request.hasPrefix("GET /start") {
                 let bodyString = request.range(of: "\r\n\r\n").map { String(request[$0.upperBound...]) } ?? ""
                 self.handleStart(bodyString: bodyString, connection: connection)
+            } else if request.hasPrefix("POST /halo/on") || request.hasPrefix("POST /halo/off") {
+                // Homestead's Talk button and "Hey Halo" start it from here.
+                let what = request.hasPrefix("POST /halo/on") ? "on" : "off"
+                Task { @MainActor in HaloWindow.shared.turn(what) }
+                self.sendResponse(connection: connection, status: 200, body: "{\"ok\":true}")
             } else if request.hasPrefix("GET /health") {
                 self.sendResponse(connection: connection, status: 200, body: "{\"ok\":true}")
             } else {

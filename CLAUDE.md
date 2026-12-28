@@ -171,7 +171,7 @@ A self-signed certificate "Whisper Village Signing" is installed in the login ke
 **To reinstall on a new machine:**
 ```bash
 cd /Users/joshuamullet/code/whisper-village/certs
-security import whisper-village.p12 -k ~/Library/Keychains/login.keychain-db -P "whisper" -T /usr/bin/codesign
+security import whisper-village.p12 -k ~/Library/Keychains/login.keychain-db -T /usr/bin/codesign
 security add-trusted-cert -d -r trustRoot -p codeSign -k ~/Library/Keychains/login.keychain-db whisper-village.crt
 ```
 

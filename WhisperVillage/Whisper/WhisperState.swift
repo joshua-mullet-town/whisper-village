@@ -93,6 +93,16 @@ class WhisperState: NSObject, ObservableObject {
     let recorder = Recorder()
     let streamingRecorder = StreamingRecorder()
     var recordedFile: URL? = nil
+
+    /// Recording files of the take in progress (more than one after pause/resume).
+    private var takeFileNames: [String] = []
+
+    /// Hands over the current take's file names and clears them. Call it when the take STOPS, before
+    /// transcribing: a new recording can start while the old one is still being transcribed.
+    func claimTakeFileNames() -> [String] {
+        defer { takeFileNames = [] }
+        return takeFileNames
+    }
     let whisperPrompt = WhisperPrompt()
 
     /// Whether streaming mode is enabled (captures samples in real-time)
@@ -228,6 +238,7 @@ class WhisperState: NSObject, ObservableObject {
 
         // Handle hotkey pressed while paused: finalize with all stored segments
         if recordingState == .paused {
+            let audioFiles = claimTakeFileNames()
             StreamingLogger.shared.log("🎯 Was paused, finalizing with \(pausedSegments.count) stored segments...")
 
             await MainActor.run {
@@ -263,7 +274,7 @@ class WhisperState: NSObject, ObservableObject {
             }
 
             // Save to history
-            saveStreamingTranscriptionToHistory(processedText)
+            saveStreamingTranscriptionToHistory(processedText, audioFiles: audioFiles)
 
             let shouldSend = self.doubleTapSendPending
             self.doubleTapSendPending = false
@@ -292,6 +303,7 @@ class WhisperState: NSObject, ObservableObject {
 
         if recordingState == .recording {
             StreamingLogger.shared.log("🎯 Was recording, now stopping...")
+            let audioFiles = claimTakeFileNames()
             // FIRST: Stop audio engines to release audio resources
             // This allows sounds to play without being blocked by AVAudioEngine
             // Samples are already buffered in memory so transcription will still work
@@ -423,7 +435,7 @@ class WhisperState: NSObject, ObservableObject {
                     await cleanupModelResources()
                     await cleanupAfterSend()
                 } else {
-                    saveStreamingTranscriptionToHistory(textToPaste)
+                    saveStreamingTranscriptionToHistory(textToPaste, audioFiles: audioFiles)
 
                     await MainActor.run {
                         recordingState = .idle
@@ -504,6 +516,7 @@ class WhisperState: NSObject, ObservableObject {
                             let fileName = "\(UUID().uuidString).wav"
                             let permanentURL = self.recordingsDirectory.appendingPathComponent(fileName)
                             self.recordedFile = permanentURL
+                            self.takeFileNames = [fileName]
 
                             try await self.recorder.startRecording(toOutputFile: permanentURL)
 
@@ -662,6 +675,7 @@ class WhisperState: NSObject, ObservableObject {
             let fileName = "\(UUID().uuidString).wav"
             let permanentURL = recordingsDirectory.appendingPathComponent(fileName)
             recordedFile = permanentURL
+            takeFileNames.append(fileName)
 
             // 2. Start standard recorder
             try await recorder.startRecording(toOutputFile: permanentURL)
@@ -706,6 +720,7 @@ class WhisperState: NSObject, ObservableObject {
         // For streaming mode
         if isStreamingModeEnabled {
             StreamingLogger.shared.log("=== STOP RECORDING AND SEND ===")
+            let audioFiles = claimTakeFileNames()
 
             // FIRST: Stop audio engines to release audio resources
             // This allows the send sound to play without being blocked by AVAudioEngine
@@ -768,7 +783,7 @@ class WhisperState: NSObject, ObservableObject {
                 await cleanupAfterSend()
             } else {
                 // Save to history (fast SwiftData insert, non-blocking)
-                saveStreamingTranscriptionToHistory(textToPaste)
+                saveStreamingTranscriptionToHistory(textToPaste, audioFiles: audioFiles)
 
                 await MainActor.run {
                     recordingState = .idle
@@ -929,13 +944,10 @@ class WhisperState: NSObject, ObservableObject {
             let newTranscription = Transcription(
                 text: text,
                 duration: actualDuration,
-                transcriptionModelName: model.displayName
+                transcriptionModelName: model.displayName,
+                audioFileName: url.lastPathComponent
             )
             modelContext.insert(newTranscription)
-
-            // Keep only the last 10 transcriptions
-            trimTranscriptionHistory()
-
             try? modelContext.save()
 
             let shouldAddSpace = UserDefaults.standard.object(forKey: "AppendTrailingSpace") as? Bool ?? true
@@ -1167,26 +1179,18 @@ class WhisperState: NSObject, ObservableObject {
 
     // MARK: - Streaming History Saving
 
-    /// Save a streaming transcription to history
-    /// Keep only the last 100 transcriptions in history
-    private func trimTranscriptionHistory() {
-        let descriptor = FetchDescriptor<Transcription>(sortBy: [SortDescriptor(\Transcription.timestamp, order: .reverse)])
-        guard let all = try? modelContext.fetch(descriptor), all.count > 100 else { return }
-        for old in all.dropFirst(100) {
-            modelContext.delete(old)
-        }
-    }
-
-    private func saveStreamingTranscriptionToHistory(_ text: String) {
+    /// Save a streaming transcription to history.
+    /// Every text is kept, forever: Josh wants the full history with its times. Never trim it here.
+    private func saveStreamingTranscriptionToHistory(_ text: String, audioFiles: [String]) {
         guard !text.isEmpty else { return }
         LastTranscriptionService.shared.store(text)
         let newTranscription = Transcription(
             text: text,
             duration: 0,
-            transcriptionModelName: currentTranscriptionModel?.displayName ?? "Streaming"
+            transcriptionModelName: currentTranscriptionModel?.displayName ?? "Streaming",
+            audioFileName: audioFiles.isEmpty ? nil : audioFiles.joined(separator: ",")
         )
         modelContext.insert(newTranscription)
-        trimTranscriptionHistory()
         try? modelContext.save()
         StreamingLogger.shared.log("History: Saved transcription (\(text.prefix(30))...)")
     }

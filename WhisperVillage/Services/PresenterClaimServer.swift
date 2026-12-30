@@ -274,6 +274,7 @@ class PresenterClaimServer {
         let interim = whisperState.interimTranscription
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
+        let audioFile = whisperState.claimTakeFileNames().last
         await whisperState.stopStreamingTranscription()
         let samples = await whisperState.streamingRecorder.getCurrentSamples()
         _ = await whisperState.streamingRecorder.stopRecording()
@@ -298,7 +299,8 @@ class PresenterClaimServer {
         if let container = self.modelContainer {
             let context = container.mainContext
             context.insert(Transcription(text: text, duration: 0,
-                                         transcriptionModelName: "Voice → \(deliverTo)"))
+                                         transcriptionModelName: "Voice → \(deliverTo)",
+                                         audioFileName: audioFile))
             try? context.save()
         }
 
@@ -625,8 +627,11 @@ class PresenterClaimServer {
 
         // Get current text or transcribe
         var text = ""
+        var audioFile: String?
 
         if whisperState.recordingState == .recording || whisperState.recordingState == .paused {
+            // A claim sends only the current segment, so only the newest file belongs to it.
+            audioFile = whisperState.claimTakeFileNames().last
             // Claims are always a deliberate Send tap in the presenter, so this
             // legitimately takes over the recording. Record it, though: a claim
             // consumes a dictation that would otherwise have gone to the cursor,
@@ -678,7 +683,8 @@ class PresenterClaimServer {
             let newTranscription = Transcription(
                 text: text,
                 duration: 0,
-                transcriptionModelName: "Presenter Claim"
+                transcriptionModelName: "Presenter Claim",
+                audioFileName: audioFile
             )
             context.insert(newTranscription)
             try? context.save()
@@ -767,6 +773,7 @@ class PresenterClaimServer {
         }
         DictationAuditLog.shared.log("NOTCH_SEND_START", ["target": session])
 
+        let audioFiles = whisperState.claimTakeFileNames()
         let raw = await stopAndTranscribeLiveRecording(whisperState, includePausedSegments: true)
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
@@ -784,7 +791,8 @@ class PresenterClaimServer {
         if let container = self.modelContainer {
             let context = container.mainContext
             context.insert(Transcription(text: text, duration: 0,
-                                         transcriptionModelName: "Notch → \(session)"))
+                                         transcriptionModelName: "Notch → \(session)",
+                                         audioFileName: audioFiles.isEmpty ? nil : audioFiles.joined(separator: ",")))
             try? context.save()
         }
 

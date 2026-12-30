@@ -4,6 +4,15 @@
 
 ---
 
+## [2026-12-28 14:35 EST] Every dictated text is kept (v1.9.50)
+
+- Josh, 2026-04-14: "I'd love to keep these on my machine, not the actual audio recordings, just like the transcripts." A trim (10 from Mar 25, 100 from Apr 14) deleted the rest at every dictation. Removed. Never add a trim back.
+- History lists load the newest 100 plus "Show more" (`NewestTranscriptions`). Never put an unlimited `@Query` on Transcription: with 20,000 texts it costs ~1.3 s after every dictation.
+- With 20,000 texts: save ~1 ms (was 6-10 with the trim), on-screen list refresh 13-16 ms (was 2-3).
+- New optional `audioFileName`: file name(s) in Recordings/, comma-separated after pause/resume. nil on older texts and phone texts.
+- ROLLBACK TRAP: 1.9.49 opens the upgraded store with all texts intact, but drops `audioFileName` and trims back to 100 at the first normal dictation. Copy default.store aside before rolling back.
+- `#if` inside an `@Model` class is ignored by the macro: a schema test built that way silently tests the old schema.
+
 ## [2026-12-07 09:20 EST] Recording mutes the Mac; recorded media also pauses (v1.9.48)
 
 - Josh on v1.9.47 (pause-only): he asked for MUTE; a live game stream should just be muted, YouTube pausing is nice. "How do you know when to pause versus just mute?"
